@@ -551,7 +551,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     _ActionCard(
                       title: 'Downloads',
-                      description: 'Get your favorite tracks for 700 UGX.',
+                      description:
+                          'Choose a track and pay with MTN or Airtel Mobile Money.',
                       buttonText: 'VIEW MUSIC',
                       icon: Icons.download_outlined,
                       onPressed: () => _openMusic(context),

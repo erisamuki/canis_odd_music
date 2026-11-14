@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/music.dart';
 import '../services/api_service.dart';
@@ -19,6 +22,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
   int? currentTrackId;
   bool loadingTrack = false;
+  int? purchasingTrackId;
 
   @override
   void initState() {
@@ -71,8 +75,15 @@ class _MusicScreenState extends State<MusicScreen> {
       // Always start the newly selected song from the beginning.
       await _audioPlayer.seek(Duration.zero);
 
-      // Start the new song.
-      await _audioPlayer.play();
+      // play() completes when playback stops, so don't keep the controls
+      // disabled while the track is playing.
+      final playback = _audioPlayer.play();
+      if (mounted) {
+        setState(() {
+          loadingTrack = false;
+        });
+      }
+      await playback;
     } catch (error) {
       if (!mounted) return;
 
@@ -112,6 +123,90 @@ class _MusicScreenState extends State<MusicScreen> {
 
     if (mounted) {
       setState(() {});
+    }
+  }
+
+  Future<void> purchaseMusic(Music music) async {
+    final details = await showDialog<_MobileMoneyDetails>(
+      context: context,
+      builder: (_) => _MobileMoneyPurchaseDialog(music: music),
+    );
+    if (details == null || !mounted) return;
+
+    setState(() {
+      purchasingTrackId = music.id;
+    });
+
+    try {
+      final payment = await ApiService.createMusicPayment(
+        musicId: music.id,
+        network: details.network,
+        phone: details.phone,
+      );
+      final reference = payment['reference'];
+      final redirectUrl = payment['redirectUrl'];
+      if (reference is! String || redirectUrl is! String) {
+        throw const FormatException('Invalid payment response');
+      }
+
+      final paymentUri = Uri.tryParse(redirectUrl);
+      if (paymentUri == null || paymentUri.scheme != 'https') {
+        throw const FormatException('Invalid Flutterwave payment link');
+      }
+
+      final openedPayment = await launchUrl(
+        paymentUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!openedPayment && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Payment page could not open. Check your phone for a payment prompt.',
+            ),
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      final downloadKey = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _PaymentStatusDialog(reference: reference),
+      );
+      if (downloadKey == null || !mounted) return;
+
+      final download = await ApiService.getDownload(downloadKey);
+      final downloadUrl = download['downloadUrl'];
+      if (downloadUrl is! String || downloadUrl.isEmpty) {
+        throw const FormatException('Invalid download response');
+      }
+
+      final downloadUri = Uri.parse(ApiService.getFileUrl(downloadUrl));
+      final openedDownload = await launchUrl(
+        downloadUri,
+        mode: LaunchMode.externalApplication,
+      );
+      if (!openedDownload) {
+        throw Exception('Could not open the purchased download');
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Payment confirmed. Download opened.')),
+        );
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to complete purchase: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          purchasingTrackId = null;
+        });
+      }
     }
   }
 
@@ -178,16 +273,34 @@ class _MusicScreenState extends State<MusicScreen> {
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(20),
-                  itemCount: music.length,
+                  itemCount: music.length + 1,
                   itemBuilder: (context, index) {
-                    final track = music[index];
+                    if (index == 0) {
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Choose MTN or Airtel, enter your mobile-money '
+                          'number, and approve the payment prompt to buy a download.',
+                          style: TextStyle(color: Colors.white70, height: 1.5),
+                        ),
+                      );
+                    }
+
+                    final track = music[index - 1];
 
                     return _MusicCard(
                       music: track,
                       isCurrentTrack: currentTrackId == track.id,
                       isPlaying: currentTrackId == track.id && isPlaying,
                       isLoading: loadingTrack && currentTrackId == track.id,
+                      isPurchasing: purchasingTrackId == track.id,
                       onPlay: () => toggleMusic(track),
+                      onBuyDownload: () => purchaseMusic(track),
                       audioPlayer: _audioPlayer,
                     );
                   },
@@ -206,7 +319,9 @@ class _MusicCard extends StatelessWidget {
   final bool isCurrentTrack;
   final bool isPlaying;
   final bool isLoading;
+  final bool isPurchasing;
   final VoidCallback onPlay;
+  final VoidCallback onBuyDownload;
   final AudioPlayer audioPlayer;
 
   const _MusicCard({
@@ -214,7 +329,9 @@ class _MusicCard extends StatelessWidget {
     required this.isCurrentTrack,
     required this.isPlaying,
     required this.isLoading,
+    required this.isPurchasing,
     required this.onPlay,
+    required this.onBuyDownload,
     required this.audioPlayer,
   });
 
@@ -298,6 +415,25 @@ class _MusicCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: isPurchasing ? null : onBuyDownload,
+                icon: isPurchasing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.download_outlined),
+                label: Text(
+                  isPurchasing
+                      ? 'STARTING PAYMENT...'
+                      : 'BUY DOWNLOAD - ${music.price} UGX',
+                ),
+              ),
+            ),
             if (isCurrentTrack) ...[
               const SizedBox(height: 12),
               StreamBuilder<Duration>(
@@ -365,5 +501,257 @@ class _MusicCard extends StatelessWidget {
     final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
 
     return '$minutes:$seconds';
+  }
+}
+
+class _MobileMoneyDetails {
+  const _MobileMoneyDetails({
+    required this.network,
+    required this.phone,
+  });
+
+  final String network;
+  final String phone;
+}
+
+class _MobileMoneyPurchaseDialog extends StatefulWidget {
+  const _MobileMoneyPurchaseDialog({required this.music});
+
+  final Music music;
+
+  @override
+  State<_MobileMoneyPurchaseDialog> createState() =>
+      _MobileMoneyPurchaseDialogState();
+}
+
+class _MobileMoneyPurchaseDialogState
+    extends State<_MobileMoneyPurchaseDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _phoneController = TextEditingController();
+  String _network = 'MTN';
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (!_formKey.currentState!.validate()) return;
+
+    Navigator.pop(
+      context,
+      _MobileMoneyDetails(
+        network: _network,
+        phone: _phoneController.text.trim(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Buy ${widget.music.title}'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${widget.music.price} UGX',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _network,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile money network',
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'MTN', child: Text('MTN')),
+                  DropdownMenuItem(value: 'AIRTEL', child: Text('Airtel')),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() {
+                      _network = value;
+                    });
+                  }
+                },
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _phoneController,
+                decoration: const InputDecoration(
+                  labelText: 'Mobile money number',
+                  hintText: 'e.g. 077... or +256 77...',
+                ),
+                keyboardType: TextInputType.phone,
+                textInputAction: TextInputAction.next,
+                validator: (value) {
+                  final digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+                  final nationalNumber = digits.startsWith('256')
+                      ? digits.substring(3)
+                      : digits.startsWith('0')
+                          ? digits.substring(1)
+                          : digits;
+                  if (!RegExp(r'^7\d{8}$').hasMatch(nationalNumber)) {
+                    return 'Enter a valid Uganda mobile number';
+                  }
+                  return null;
+                },
+              ),
+              const Text(
+                'Approve the payment in the mobile-money prompt. Never enter '
+                'your PIN in this app.',
+                style: TextStyle(color: Colors.white70, height: 1.4),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('CANCEL'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('CONTINUE TO PAYMENT'),
+        ),
+      ],
+    );
+  }
+}
+
+class _PaymentStatusDialog extends StatefulWidget {
+  const _PaymentStatusDialog({required this.reference});
+
+  final String reference;
+
+  @override
+  State<_PaymentStatusDialog> createState() => _PaymentStatusDialogState();
+}
+
+class _PaymentStatusDialogState extends State<_PaymentStatusDialog> {
+  Timer? _pollTimer;
+  bool _checking = false;
+  String _status = 'PENDING';
+  String? _downloadKey;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _checkPaymentStatus(),
+    );
+    _checkPaymentStatus();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _checkPaymentStatus() async {
+    if (_checking || _downloadKey != null || _status == 'FAILED') return;
+
+    setState(() {
+      _checking = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final response = await ApiService.getMusicPaymentStatus(widget.reference);
+      final data = response['data'];
+      if (data is! Map ||
+          data['status'] is! String ||
+          (data['downloadKey'] != null && data['downloadKey'] is! String)) {
+        throw const FormatException('Invalid payment status response');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _status = data['status'] as String;
+        _downloadKey = data['downloadKey'] as String?;
+      });
+      if (_downloadKey != null || _status == 'FAILED') {
+        _pollTimer?.cancel();
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Could not check payment status: $error';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _checking = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isComplete = _downloadKey != null;
+    final isFailed = _status == 'FAILED';
+
+    return AlertDialog(
+      title: Text(
+        isComplete
+            ? 'Payment confirmed'
+            : isFailed
+                ? 'Payment not completed'
+                : 'Waiting for payment',
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isComplete && !isFailed)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          Text(
+            isComplete
+                ? 'Your payment is verified. Continue to your download.'
+                : isFailed
+                    ? 'The payment was not completed. Close this message to try again.'
+                    : 'Approve the prompt on your phone. We are checking for confirmation.',
+          ),
+          if (_errorMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(
+              _errorMessage!,
+              style: const TextStyle(color: Colors.redAccent),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(isComplete ? 'CLOSE' : 'CHECK LATER'),
+        ),
+        if (isComplete)
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _downloadKey),
+            child: const Text('GET DOWNLOAD'),
+          )
+        else if (!isFailed)
+          TextButton(
+            onPressed: _checking ? null : _checkPaymentStatus,
+            child: const Text('CHECK NOW'),
+          ),
+      ],
+    );
   }
 }

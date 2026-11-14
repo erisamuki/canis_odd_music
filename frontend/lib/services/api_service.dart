@@ -61,9 +61,8 @@ class ApiService {
 
   static Future<Map<String, dynamic>> createMusicPayment({
     required int musicId,
-    required String method,
-    String? phone,
-    String? email,
+    required String network,
+    required String phone,
   }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/api/payments/music/$musicId'),
@@ -71,9 +70,8 @@ class ApiService {
         'Content-Type': 'application/json',
       },
       body: jsonEncode({
-        'method': method,
+        'network': network,
         'phone': phone,
-        'email': email,
       }),
     );
 
@@ -88,20 +86,18 @@ class ApiService {
     return Map<String, dynamic>.from(body);
   }
 
-  static Future<Map<String, dynamic>> completePayment(
+  static Future<Map<String, dynamic>> getMusicPaymentStatus(
     String reference,
   ) async {
-    final response = await http.post(
-      Uri.parse(
-        '$baseUrl/api/payments/complete/$reference',
-      ),
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/payments/$reference'),
     );
 
     final body = jsonDecode(response.body);
 
     if (response.statusCode != 200 || body['success'] != true) {
       throw Exception(
-        body['message'] ?? 'Failed to complete payment',
+        body['message'] ?? 'Failed to get payment status',
       );
     }
 

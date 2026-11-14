@@ -4,7 +4,8 @@ import {
   createMusicPayment,
   createDownloadPayment,
   createDonationPayment,
-  completePayment,
+  getMusicPaymentStatus,
+  handleFlutterwaveWebhook,
 } from "../controllers/payment.controller.js";
 
 const router = Router();
@@ -15,6 +16,8 @@ router.post("/download/:musicId", createDownloadPayment);
 
 router.post("/donation", createDonationPayment);
 
-router.post("/complete/:reference", completePayment);
+router.post("/flutterwave/webhook", handleFlutterwaveWebhook);
+
+router.get("/:reference", getMusicPaymentStatus);
 
 export default router;
