@@ -4,6 +4,10 @@ import 'core/theme/app_theme.dart';
 import 'features/auth/admin_login_screen.dart';
 import 'screens/home_screen.dart';
 
+/// Root widget for Canis Odd Music.
+///
+/// Applies the shared light theme, opens [HomeScreen] initially, and registers
+/// `/admin` to display [AdminLoginScreen].
 class CanisOddMusicApp extends StatelessWidget {
   const CanisOddMusicApp({super.key});
 
