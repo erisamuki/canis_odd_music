@@ -7,7 +7,7 @@ import '../models/music.dart';
 class ApiService {
   static const String baseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:5000',
+    defaultValue: 'https://canis-odd-music.onrender.com',
   );
 
   static Map<String, String> authHeaders(String token) {

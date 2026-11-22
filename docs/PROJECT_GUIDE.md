@@ -173,9 +173,11 @@ flutter pub get
 flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:4000
 ```
 
-`ApiService` defaults to `http://localhost:5000`; provide `API_BASE_URL` when
-the backend uses another port or host. For a physical device or emulator, use
-an API host reachable from that device instead of `localhost`.
+`ApiService` defaults to the deployed Render API,
+`https://canis-odd-music.onrender.com`. Set `API_BASE_URL` to
+`http://localhost:4000` when running against the local backend. For a physical
+device or emulator, use an API host reachable from that device instead of
+`localhost`.
 
 ### 3. Run checks
 
@@ -309,14 +311,13 @@ deploy:
 ```powershell
 firebase login
 cd frontend
-flutter build web --release --dart-define=API_BASE_URL=https://YOUR_API_HOST
+flutter build web --release --dart-define=API_BASE_URL=https://canis-odd-music.onrender.com
 cd ..
 firebase deploy --only hosting
 ```
 
-Replace `https://YOUR_API_HOST` with the backend origin without a trailing
-slash. The backend must be publicly reachable over HTTPS and configured for the
-deployed web origin.
+The API URL is compiled into the web app. The backend must be publicly
+reachable over HTTPS and configured for the deployed web origin.
 
 ## Known limitations and production checklist
 

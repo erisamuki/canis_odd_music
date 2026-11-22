@@ -69,11 +69,12 @@ with the deployed backend's HTTPS origin, then deploy from the repository root:
 ```bash
 firebase login
 cd frontend
-flutter build web --release --dart-define=API_BASE_URL=https://YOUR_API_HOST
+flutter build web --release --dart-define=API_BASE_URL=https://canis-odd-music.onrender.com
 cd ..
 firebase deploy --only hosting
 ```
 
-Replace `https://YOUR_API_HOST` with the backend origin and do not include a
-trailing slash. Configure the backend to allow the Firebase Hosting origin
-(`https://canis-odd-music.web.app`) in its CORS settings before deploying.
+The API base URL is compiled into the Flutter web app. Use the deployed
+backend origin without a trailing slash. Configure the backend to allow the
+Firebase Hosting origin (`https://canis-odd-music.web.app`) in its CORS
+settings before deploying.
