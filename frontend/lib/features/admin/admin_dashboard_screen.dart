@@ -29,6 +29,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   List<Map<String, dynamic>> sliders = [];
   List<Map<String, dynamic>> socialLinks = [];
   List<Map<String, dynamic>> siteSettings = [];
+  final Set<int> removingMusicIds = {};
   Map<String, dynamic> stats = {};
 
   String? errorMessage;
@@ -101,6 +102,69 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
     if (uploaded == true && mounted) {
       await _loadDashboard();
+    }
+  }
+
+  Future<void> _removeMusic(Map<String, dynamic> item) async {
+    final musicId = item['id'];
+    if (musicId is! int) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Unable to remove this track: invalid ID.')),
+      );
+      return;
+    }
+
+    final title = item['title']?.toString() ?? 'Untitled';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove track?'),
+        content: Text(
+          'Remove "$title" from the music catalog? This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      removingMusicIds.add(musicId);
+    });
+
+    try {
+      await ApiService.deleteAdminMusic(
+        token: widget.token,
+        musicId: musicId,
+      );
+      if (!mounted) return;
+
+      setState(() {
+        music.removeWhere((track) => track['id'] == musicId);
+        removingMusicIds.remove(musicId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('"$title" was removed from the music list.')),
+      );
+      await _loadDashboard();
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        removingMusicIds.remove(musicId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to remove "$title": $error')),
+      );
     }
   }
 
@@ -187,6 +251,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           errorMessage: errorMessage,
           onRefresh: _loadDashboard,
           onAddMusic: _addMusic,
+          onRemoveMusic: _removeMusic,
+          removingMusicIds: removingMusicIds,
         );
 
       case 2:
@@ -601,6 +667,8 @@ class _MusicPage extends StatelessWidget {
   final String? errorMessage;
   final VoidCallback onRefresh;
   final VoidCallback onAddMusic;
+  final ValueChanged<Map<String, dynamic>> onRemoveMusic;
+  final Set<int> removingMusicIds;
 
   const _MusicPage({
     required this.music,
@@ -608,6 +676,8 @@ class _MusicPage extends StatelessWidget {
     required this.errorMessage,
     required this.onRefresh,
     required this.onAddMusic,
+    required this.onRemoveMusic,
+    required this.removingMusicIds,
   });
 
   @override
@@ -658,6 +728,8 @@ class _MusicPage extends StatelessWidget {
           ...music.map(
             (item) => _MusicAdminCard(
               music: item,
+              onRemove: () => onRemoveMusic(item),
+              isRemoving: removingMusicIds.contains(item['id']),
             ),
           ),
         ],
@@ -668,9 +740,13 @@ class _MusicPage extends StatelessWidget {
 
 class _MusicAdminCard extends StatelessWidget {
   final Map<String, dynamic> music;
+  final VoidCallback? onRemove;
+  final bool isRemoving;
 
   const _MusicAdminCard({
     required this.music,
+    this.onRemove,
+    this.isRemoving = false,
   });
 
   @override
@@ -679,6 +755,7 @@ class _MusicAdminCard extends StatelessWidget {
     final artist = music['artist']?.toString() ?? 'Canis Odd';
     final price = _asInt(music['price']);
     final downloadCount = _asInt(music['downloadCount']);
+    final remove = onRemove;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -690,9 +767,20 @@ class _MusicAdminCard extends StatelessWidget {
         subtitle: Text(
           '$artist • UGX $price • $downloadCount downloads',
         ),
-        trailing: const Icon(
-          Icons.chevron_right,
-        ),
+        trailing: remove == null
+            ? const Icon(Icons.chevron_right)
+            : IconButton(
+                tooltip: 'Remove $title',
+                onPressed: isRemoving ? null : remove,
+                color: Theme.of(context).colorScheme.error,
+                icon: isRemoving
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.delete_outline),
+              ),
       ),
     );
   }

@@ -281,6 +281,8 @@ dashboard loads counts and records for music, bookings, videos, payments,
 donations, downloads, homepage content, and site settings. The music upload
 flow accepts MP3 and WAV files up to 50 MB, stores them under
 `backend/uploads/music`, and creates the catalog record.
+Admins can remove tracks from the Music list. Removal may fail when payment or
+download records still reference a track.
 
 Uploaded files are stored on the backend filesystem. A production deployment
 must preserve that storage across restarts or move media to durable object

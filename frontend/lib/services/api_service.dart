@@ -324,6 +324,21 @@ class ApiService {
         .toList();
   }
 
+  static Future<void> deleteAdminMusic({
+    required String token,
+    required int musicId,
+  }) async {
+    final response = await http.delete(
+      Uri.parse('$baseUrl/api/music/$musicId'),
+      headers: authHeaders(token),
+    );
+    final body = jsonDecode(response.body);
+
+    if (response.statusCode != 200 || body['success'] != true) {
+      throw Exception(body['message'] ?? 'Failed to remove music');
+    }
+  }
+
   static Future<List<Map<String, dynamic>>> getAdminBookings(
     String token,
   ) async {
