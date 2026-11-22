@@ -25,14 +25,12 @@ class _HomeScreenState extends State<HomeScreen> {
     'assets/images/1789678898712.jpg',
     'assets/images/1789679397834.jpg',
     'assets/images/1789680735024.jpg',
-    'assets/images/SAVE_20260929_232704.jpg',
-    'assets/images/_MG_4462.jpg',
-    'assets/images/file_00000000735c821191e7d6fce0c34da8.png',
   ];
 
   final PageController _heroPageController = PageController();
   Timer? _heroTimer;
   int _currentHeroImage = 0;
+  bool _heroPaused = false;
   late Future<List<Music>> _musicFuture;
 
   @override
@@ -40,6 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _musicFuture = ApiService.getMusic();
     _heroTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (_heroPaused) return;
       final nextPage = (_currentHeroImage + 1) % _heroImages.length;
       _heroPageController.animateToPage(
         nextPage,
@@ -293,24 +292,26 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        SizedBox(height: isWide ? 24 : 14),
-        const Row(
-          children: [
-            Icon(Icons.location_on_outlined,
-                color: Color(0xFFD9A441), size: 18),
-            SizedBox(width: 6),
-            Text(
-              'SOROTI  /  UGANDA',
-              style: TextStyle(
-                color: Colors.white60,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-              ),
-            ),
-          ],
-        ),
       ],
+    );
+  }
+
+  void _previousHeroImage() {
+    final previous =
+        (_currentHeroImage - 1 + _heroImages.length) % _heroImages.length;
+    _heroPageController.animateToPage(
+      previous,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  void _nextHeroImage() {
+    final next = (_currentHeroImage + 1) % _heroImages.length;
+    _heroPageController.animateToPage(
+      next,
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeInOut,
     );
   }
 
@@ -318,49 +319,93 @@ class _HomeScreenState extends State<HomeScreen> {
     return Column(
       children: [
         Expanded(
-          child: PageView.builder(
-            controller: _heroPageController,
-            itemCount: _heroImages.length,
-            onPageChanged: (index) {
-              setState(() => _currentHeroImage = index);
-            },
-            itemBuilder: (context, index) => Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Image.asset(
-                _heroImages[index],
-                fit: BoxFit.contain,
-                alignment: Alignment.center,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          children: List.generate(_heroImages.length, (index) {
-            return GestureDetector(
-              onTap: () => _heroPageController.animateToPage(
-                index,
-                duration: const Duration(milliseconds: 500),
-                curve: Curves.easeInOut,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: index == _currentHeroImage ? 10 : 7,
-                  height: index == _currentHeroImage ? 10 : 7,
-                  decoration: BoxDecoration(
-                    color: index == _currentHeroImage
-                        ? Colors.white
-                        : Colors.white54,
-                    shape: BoxShape.circle,
+          child: Stack(
+            children: [
+              PageView.builder(
+                controller: _heroPageController,
+                itemCount: _heroImages.length,
+                onPageChanged: (index) {
+                  setState(() => _currentHeroImage = index);
+                },
+                itemBuilder: (context, index) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: ShaderMask(
+                    shaderCallback: (rect) => const LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Colors.black,
+                        Colors.transparent,
+                        Colors.transparent,
+                        Colors.black,
+                      ],
+                      stops: [0, 0.12, 0.88, 1],
+                    ).createShader(rect),
+                    blendMode: BlendMode.dstIn,
+                    child: Image.asset(
+                      _heroImages[index],
+                      fit: BoxFit.contain,
+                      alignment: Alignment.center,
+                    ),
                   ),
                 ),
               ),
-            );
-          }),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton(
+                  tooltip: 'Previous image',
+                  onPressed: _previousHeroImage,
+                  icon: const Icon(Icons.chevron_left, color: Colors.white),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: 'Next image',
+                  onPressed: _nextHeroImage,
+                  icon: const Icon(Icons.chevron_right, color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: _heroPaused ? 'Resume slideshow' : 'Pause slideshow',
+              onPressed: () => setState(() => _heroPaused = !_heroPaused),
+              icon: Icon(
+                _heroPaused ? Icons.play_arrow : Icons.pause,
+                color: Colors.white70,
+                size: 20,
+              ),
+            ),
+            ...List.generate(_heroImages.length, (index) {
+              return GestureDetector(
+                onTap: () => _heroPageController.animateToPage(
+                  index,
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeInOut,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    width: index == _currentHeroImage ? 10 : 7,
+                    height: index == _currentHeroImage ? 10 : 7,
+                    decoration: BoxDecoration(
+                      color: index == _currentHeroImage
+                          ? Colors.white
+                          : Colors.white54,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
         ),
       ],
     );
@@ -543,18 +588,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   final cards = [
                     _ActionCard(
-                      title: 'Listen',
-                      description: 'Explore releases and play your favorites.',
-                      buttonText: 'LISTEN NOW',
-                      icon: Icons.headphones,
-                      onPressed: () => _openMusic(context),
-                    ),
-                    _ActionCard(
-                      title: 'Downloads',
+                      title: 'About Canis Odd',
                       description:
-                          'Choose a track and pay with MTN or Airtel Mobile Money.',
-                      buttonText: 'VIEW MUSIC',
-                      icon: Icons.download_outlined,
+                          'Independent sound from Teso, Uganda, shaped for the stage and the community.',
+                      buttonText: 'EXPLORE MUSIC',
+                      icon: Icons.auto_awesome_outlined,
                       onPressed: () => _openMusic(context),
                     ),
                     _ActionCard(
@@ -626,7 +664,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppConstants.brand.toUpperCase(),
+                    AppConstants.domain,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 20,
@@ -713,6 +751,19 @@ class _HomeScreenState extends State<HomeScreen> {
                   const SizedBox(height: 32),
                   const Divider(color: Colors.white24),
                   const SizedBox(height: 18),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 8,
+                    children: [
+                      _socialLink(context, 'Instagram'),
+                      _socialLink(context, 'YouTube'),
+                      _socialLink(context, 'TikTok'),
+                      _socialLink(context, 'Facebook'),
+                      _socialLink(context, 'Spotify'),
+                      _socialLink(context, 'Apple Music'),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
                   const Text(
                     '© CANIS ODD MUSIC',
                     style: TextStyle(
@@ -741,7 +792,7 @@ class _HomeScreenState extends State<HomeScreen> {
       children: [
         Icon(icon, size: 17, color: const Color(0xFFD9A441)),
         const SizedBox(width: 8),
-        Text(
+        SelectableText(
           label,
           style: const TextStyle(color: Colors.white70),
         ),
@@ -769,6 +820,34 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _socialLink(BuildContext context, String label) {
+    final uri = switch (label) {
+      'Instagram' => Uri.https('instagram.com', '/canisoddmusic'),
+      'YouTube' => Uri.https('youtube.com', '/@canisodd'),
+      'TikTok' => Uri.https('tiktok.com', '/@canisodd'),
+      'Facebook' => Uri.https('facebook.com', '/canisoddmusic'),
+      'Spotify' => Uri.https(
+          'open.spotify.com',
+          '/search/Canis%20Odd',
+        ),
+      'Apple Music' => Uri.https(
+          'music.apple.com',
+          '/us/search',
+          {'term': 'Canis Odd'},
+        ),
+      _ => Uri.https('canisoddmusic.com', ''),
+    };
+
+    return TextButton(
+      onPressed: () => launchUrl(uri, mode: LaunchMode.externalApplication),
+      style: TextButton.styleFrom(
+        foregroundColor: Colors.white70,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+      child: Text(label.toUpperCase()),
+    );
+  }
 }
 
 class _ReleaseCard extends StatelessWidget {
@@ -784,34 +863,10 @@ class _ReleaseCard extends StatelessWidget {
 
   Widget _fallbackCover() {
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF32230D), Color(0xFF111111), Color(0xFF202020)],
-        ),
-      ),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(
-              Icons.graphic_eq_rounded,
-              size: 44,
-              color: Color(0xFFD9A441),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'CANIS ODD  /  ${index + 1}'.toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-              ),
-            ),
-          ],
-        ),
+      decoration: const BoxDecoration(color: Color(0xFF111111)),
+      child: const Image(
+        image: AssetImage('assets/images/_MG_4462.jpg'),
+        fit: BoxFit.cover,
       ),
     );
   }

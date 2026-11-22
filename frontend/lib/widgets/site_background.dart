@@ -15,7 +15,7 @@ class SiteBackground extends StatelessWidget {
           fit: BoxFit.cover,
           alignment: Alignment.topCenter,
         ),
-        const ColoredBox(color: Color(0x66000000)),
+        const ColoredBox(color: Color(0xCC000000)),
         child,
       ],
     );

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
 import '../widgets/site_background.dart';
+import 'donation_screen.dart';
+import 'music_screen.dart';
 
 class BookingScreen extends StatefulWidget {
   const BookingScreen({super.key});
@@ -231,6 +233,8 @@ class _BookingScreenState extends State<BookingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -239,12 +243,45 @@ class _BookingScreenState extends State<BookingScreen> {
         elevation: 0,
         surfaceTintColor: Colors.white,
         title: const Text(
-          'BOOK CANIS ODD',
+          'CANIS ODD MUSIC',
           style: TextStyle(
             fontWeight: FontWeight.bold,
             letterSpacing: 0.4,
           ),
         ),
+        actions: [
+          if (isWide) ...[
+            TextButton(
+              onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+              child: const Text('Home'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MusicScreen()),
+              ),
+              child: const Text('Music'),
+            ),
+            const TextButton(
+              onPressed: null,
+              child: Text(
+                'Booking',
+                style: TextStyle(
+                  color: Color(0xFFD9A441),
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DonationScreen()),
+              ),
+              child: const Text('Support'),
+            ),
+          ],
+          const SizedBox(width: 8),
+        ],
       ),
       body: SiteBackground(
         child: SingleChildScrollView(

@@ -60,3 +60,20 @@ The backend example environment uses port `4000`; configure `DATABASE_URL` and
 `FLW_SECRET_KEY`, `FLW_WEBHOOK_SECRET_HASH`, and
 `FLW_DEFAULT_CUSTOMER_EMAIL`. See the [Project Guide](docs/PROJECT_GUIDE.md)
 before configuring production payments.
+
+## Firebase Hosting (Flutter web)
+
+The Firebase project is selected in `.firebaserc`. Build the Flutter web app
+with the deployed backend's HTTPS origin, then deploy from the repository root:
+
+```bash
+firebase login
+cd frontend
+flutter build web --release --dart-define=API_BASE_URL=https://YOUR_API_HOST
+cd ..
+firebase deploy --only hosting
+```
+
+Replace `https://YOUR_API_HOST` with the backend origin and do not include a
+trailing slash. Configure the backend to allow the Firebase Hosting origin
+(`https://canis-odd-music.web.app`) in its CORS settings before deploying.

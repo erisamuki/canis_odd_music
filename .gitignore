@@ -6,6 +6,7 @@ backend/uploads/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
+.firebase/
 .idea/
 .vscode/
 *.log

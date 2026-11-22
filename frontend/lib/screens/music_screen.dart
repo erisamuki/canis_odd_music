@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/music.dart';
 import '../services/api_service.dart';
 import '../widgets/site_background.dart';
+import 'booking_screen.dart';
+import 'donation_screen.dart';
 
 class MusicScreen extends StatefulWidget {
   const MusicScreen({super.key});
@@ -21,6 +23,7 @@ class _MusicScreenState extends State<MusicScreen> {
   late Future<List<Music>> musicFuture;
 
   int? currentTrackId;
+  String? currentTrackTitle;
   bool loadingTrack = false;
   int? purchasingTrackId;
 
@@ -62,6 +65,7 @@ class _MusicScreenState extends State<MusicScreen> {
       setState(() {
         loadingTrack = true;
         currentTrackId = music.id;
+        currentTrackTitle = music.title;
       });
 
       final url = ApiService.getFileUrl(music.audioUrl);
@@ -89,6 +93,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
       setState(() {
         currentTrackId = null;
+        currentTrackTitle = null;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -210,18 +215,145 @@ class _MusicScreenState extends State<MusicScreen> {
     }
   }
 
+  Widget _buildMiniPlayer() {
+    return SafeArea(
+      top: false,
+      child: Container(
+        height: 76,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        decoration: const BoxDecoration(
+          color: Color(0xF00A0A0A),
+          border: Border(top: BorderSide(color: Colors.white24)),
+        ),
+        child: StreamBuilder<Duration>(
+          stream: _audioPlayer.positionStream,
+          builder: (context, positionSnapshot) {
+            return StreamBuilder<Duration?>(
+              stream: _audioPlayer.durationStream,
+              builder: (context, durationSnapshot) {
+                final position = positionSnapshot.data ?? Duration.zero;
+                final duration = durationSnapshot.data ?? Duration.zero;
+                final max = duration.inMilliseconds.toDouble();
+                final value = position.inMilliseconds
+                    .clamp(0, max > 0 ? max : 1)
+                    .toDouble();
+
+                return Row(
+                  children: [
+                    IconButton(
+                      tooltip: _audioPlayer.playing ? 'Pause' : 'Play',
+                      onPressed: () {
+                        if (_audioPlayer.playing) {
+                          _audioPlayer.pause();
+                        } else {
+                          _audioPlayer.play();
+                        }
+                      },
+                      icon: Icon(
+                        _audioPlayer.playing
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_fill,
+                        color: const Color(0xFFD9A441),
+                        size: 38,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            currentTrackTitle ?? 'Playing',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: max > 0 ? value / max : 0,
+                            backgroundColor: Colors.white24,
+                            color: const Color(0xFFD9A441),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            '${_formatMiniDuration(position)} / ${_formatMiniDuration(duration)}',
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  String _formatMiniDuration(Duration duration) {
+    final minutes = duration.inMinutes.remainder(60).toString();
+    final seconds =
+        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Music'),
+        title: const Text(
+          'CANIS ODD MUSIC',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         actions: [
+          if (isWide) ...[
+            TextButton(
+              onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+              child: const Text('Home'),
+            ),
+            TextButton(
+              onPressed: null,
+              child: const Text(
+                'Music',
+                style: TextStyle(
+                  color: Color(0xFFD9A441),
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BookingScreen()),
+              ),
+              child: const Text('Booking'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const DonationScreen()),
+              ),
+              child: const Text('Support'),
+            ),
+          ],
           IconButton(
             onPressed: loadMusic,
             icon: const Icon(Icons.refresh),
           ),
+          const SizedBox(width: 8),
         ],
       ),
+      bottomNavigationBar: currentTrackId == null
+          ? null
+          : _buildMiniPlayer(),
       body: SiteBackground(
         child: FutureBuilder<List<Music>>(
           future: musicFuture,
@@ -272,36 +404,50 @@ class _MusicScreenState extends State<MusicScreen> {
                 final isPlaying = playerState?.playing ?? false;
 
                 return ListView.builder(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 20,
+                  ),
                   itemCount: music.length + 1,
                   itemBuilder: (context, index) {
                     if (index == 0) {
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 16),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Text(
-                          'Choose MTN or Airtel, enter your mobile-money '
-                          'number, and approve the payment prompt to buy a download.',
-                          style: TextStyle(color: Colors.white70, height: 1.5),
+                      return Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 900),
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 16),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xE51A1A1A),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.white12),
+                            ),
+                            child: const Text(
+                              'Free preview: stream any track below. '
+                              'Downloads cost 700 UGX and use MTN or Airtel Mobile Money.',
+                              style: TextStyle(color: Colors.white, height: 1.5),
+                            ),
+                          ),
                         ),
                       );
                     }
 
                     final track = music[index - 1];
 
-                    return _MusicCard(
-                      music: track,
-                      isCurrentTrack: currentTrackId == track.id,
-                      isPlaying: currentTrackId == track.id && isPlaying,
-                      isLoading: loadingTrack && currentTrackId == track.id,
-                      isPurchasing: purchasingTrackId == track.id,
-                      onPlay: () => toggleMusic(track),
-                      onBuyDownload: () => purchaseMusic(track),
-                      audioPlayer: _audioPlayer,
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 900),
+                        child: _MusicCard(
+                          music: track,
+                          isCurrentTrack: currentTrackId == track.id,
+                          isPlaying: currentTrackId == track.id && isPlaying,
+                          isLoading: loadingTrack && currentTrackId == track.id,
+                          isPurchasing: purchasingTrackId == track.id,
+                          onPlay: () => toggleMusic(track),
+                          onBuyDownload: () => purchaseMusic(track),
+                          audioPlayer: _audioPlayer,
+                        ),
+                      ),
                     );
                   },
                 );
@@ -353,10 +499,11 @@ class _MusicCard extends StatelessWidget {
                     child: music.coverImage == null || music.coverImage!.isEmpty
                         ? const ColoredBox(
                             color: Color(0xFF32230D),
-                            child: Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 36,
-                              color: Color(0xFFD9A441),
+                              child: Image(
+                                image: AssetImage(
+                                  'assets/images/_MG_4462.jpg',
+                                ),
+                                fit: BoxFit.cover,
                             ),
                           )
                         : Image.network(
@@ -365,10 +512,11 @@ class _MusicCard extends StatelessWidget {
                             errorBuilder: (context, error, stackTrace) =>
                                 const ColoredBox(
                               color: Color(0xFF32230D),
-                              child: Icon(
-                                Icons.graphic_eq_rounded,
-                                size: 36,
-                                color: Color(0xFFD9A441),
+                              child: Image(
+                                image: AssetImage(
+                                  'assets/images/_MG_4462.jpg',
+                                ),
+                                fit: BoxFit.cover,
                               ),
                             ),
                           ),
@@ -391,10 +539,11 @@ class _MusicCard extends StatelessWidget {
                         music.artist ?? 'Unknown artist',
                       ),
                       const SizedBox(height: 8),
-                      Text(
-                        '${music.price} UGX',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
+                      const Text(
+                        'Free preview',
+                        style: TextStyle(
+                          color: Color(0xFFD9A441),
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],

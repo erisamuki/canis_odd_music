@@ -5,7 +5,10 @@ import 'package:http/http.dart' as http;
 import '../models/music.dart';
 
 class ApiService {
-  static const String baseUrl = 'http://localhost:5000';
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://localhost:5000',
+  );
 
   static Map<String, String> authHeaders(String token) {
     final normalized = token.trim();
