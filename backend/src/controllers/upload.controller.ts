@@ -1,5 +1,8 @@
 import { Request, Response } from "express";
-import path from "path";
+import {
+  MusicStorageConfigurationError,
+  storeMusicFile,
+} from "../services/music-storage.service.js";
 
 export async function uploadMusicFile(
   req: Request,
@@ -13,25 +16,32 @@ export async function uploadMusicFile(
       });
     }
 
-    const fileUrl = `/uploads/music/${req.file.filename}`;
+    const storedFile = await storeMusicFile(req.file);
 
     return res.status(201).json({
       success: true,
       message: "Music file uploaded successfully",
       data: {
-        filename: req.file.filename,
+        filename: storedFile.filename,
         originalName: req.file.originalname,
         size: req.file.size,
         mimeType: req.file.mimetype,
-        url: fileUrl,
+        url: storedFile.url,
       },
     });
   } catch (error) {
+    if (error instanceof MusicStorageConfigurationError) {
+      return res.status(503).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
     console.error("Music upload error:", error);
 
-    return res.status(500).json({
+    return res.status(502).json({
       success: false,
-      message: "Failed to upload music file",
+      message: "Could not store the music file. Check backend storage logs.",
     });
   }
 }

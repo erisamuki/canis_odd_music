@@ -4,6 +4,7 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 
+import { env } from "./config/env.js";
 import authRoutes from "./routes/auth.routes.js";
 import musicRoutes from "./routes/music.routes.js";
 import videoRoutes from "./routes/video.routes.js";
@@ -20,6 +21,7 @@ const PORT = Number(process.env.PORT) || 5000;
 
 const uploadRoot = path.join(process.cwd(), "uploads");
 console.log("UPLOAD ROOT:", uploadRoot);
+console.log("MUSIC STORAGE DRIVER:", env.musicStorageDriver);
 
 app.use(
   helmet({

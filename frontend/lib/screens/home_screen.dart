@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -698,13 +699,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       _contactItem(
                         context,
-                        Icons.email_outlined,
+                        const Icon(Icons.email_outlined),
                         AppConstants.email,
                         Uri(scheme: 'mailto', path: AppConstants.email),
                       ),
                       _contactItem(
                         context,
-                        Icons.chat_bubble_outline,
+                        const FaIcon(FontAwesomeIcons.whatsapp),
                         AppConstants.whatsapp,
                         Uri.https(
                           'wa.me',
@@ -713,7 +714,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       _contactItem(
                         context,
-                        Icons.phone_outlined,
+                        const Icon(Icons.phone_outlined),
                         AppConstants.telephone,
                         Uri(
                           scheme: 'tel',
@@ -722,7 +723,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       _contactItem(
                         context,
-                        Icons.location_on_outlined,
+                        const Icon(Icons.location_on_outlined),
                         AppConstants.location,
                         null,
                       ),
@@ -755,12 +756,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     spacing: 14,
                     runSpacing: 8,
                     children: [
-                      _socialLink(context, 'Instagram'),
                       _socialLink(context, 'YouTube'),
                       _socialLink(context, 'TikTok'),
                       _socialLink(context, 'Facebook'),
-                      _socialLink(context, 'Spotify'),
-                      _socialLink(context, 'Apple Music'),
                     ],
                   ),
                   const SizedBox(height: 18),
@@ -783,14 +781,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _contactItem(
     BuildContext context,
-    IconData icon,
+    Widget icon,
     String label,
     Uri? destination,
   ) {
     final item = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 17, color: const Color(0xFFD9A441)),
+        IconTheme(
+          data: const IconThemeData(
+            size: 17,
+            color: Color(0xFFD9A441),
+          ),
+          child: icon,
+        ),
         const SizedBox(width: 8),
         SelectableText(
           label,
@@ -822,30 +826,47 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _socialLink(BuildContext context, String label) {
-    final uri = switch (label) {
-      'Instagram' => Uri.https('instagram.com', '/canisoddmusic'),
-      'YouTube' => Uri.https('youtube.com', '/@canisodd'),
-      'TikTok' => Uri.https('tiktok.com', '/@canisodd'),
-      'Facebook' => Uri.https('facebook.com', '/canisoddmusic'),
-      'Spotify' => Uri.https(
-          'open.spotify.com',
-          '/search/Canis%20Odd',
+    final (uri, icon, color) = switch (label) {
+      'YouTube' => (
+          Uri.parse('https://www.youtube.com/@canisodd3043'),
+          FontAwesomeIcons.youtube,
+          const Color(0xFFFF0033),
         ),
-      'Apple Music' => Uri.https(
-          'music.apple.com',
-          '/us/search',
-          {'term': 'Canis Odd'},
+      'TikTok' => (
+          Uri.parse('https://www.tiktok.com/@canis_odd'),
+          FontAwesomeIcons.tiktok,
+          Colors.white,
         ),
-      _ => Uri.https('canisoddmusic.com', ''),
+      'Facebook' => (
+          Uri.parse('https://www.facebook.com/canis.odd'),
+          FontAwesomeIcons.facebook,
+          const Color(0xFF1877F2),
+        ),
+      _ => (
+          Uri.https('canisoddmusic.com', ''),
+          FontAwesomeIcons.music,
+          Colors.white70,
+        ),
     };
 
-    return TextButton(
-      onPressed: () => launchUrl(uri, mode: LaunchMode.externalApplication),
-      style: TextButton.styleFrom(
-        foregroundColor: Colors.white70,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+    return IconButton(
+      tooltip: label,
+      onPressed: () async {
+        final launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
+        if (!launched && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not open $label.')),
+          );
+        }
+      },
+      icon: FaIcon(
+        icon,
+        color: color,
+        size: 22,
       ),
-      child: Text(label.toUpperCase()),
     );
   }
 }

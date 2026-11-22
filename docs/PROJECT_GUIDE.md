@@ -280,13 +280,22 @@ The app's `/admin` named route opens the admin login screen. After login, the
 dashboard loads counts and records for music, bookings, videos, payments,
 donations, downloads, homepage content, and site settings. The music upload
 flow accepts MP3 and WAV files up to 50 MB, stores them under
-`backend/uploads/music`, and creates the catalog record.
+`backend/uploads/music` locally or in Neon Object Storage in production, then
+creates the catalog record.
 Admins can remove tracks from the Music list. Removal may fail when payment or
 download records still reference a track.
 
-Uploaded files are stored on the backend filesystem. A production deployment
-must preserve that storage across restarts or move media to durable object
-storage, and must back up the database and media together.
+Music uploads use the local backend filesystem in development and Neon Object
+Storage in production. Set `MUSIC_STORAGE_DRIVER=neon`,
+`NEON_STORAGE_BUCKET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`,
+`AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` on the production backend.
+Create the bucket on the production branch with `public_read` access and
+configure its CORS rules to allow `GET` and `HEAD` from the Firebase Hosting
+origin, including the `Range` request header and range response headers. Create
+a Neon storage credential with read and write scopes, and store its values in
+Render's environment settings only. Existing tracks whose files were lost must
+be re-uploaded after storage is configured; the admin upload creates new catalog
+records, so remove the old broken entries afterward.
 
 ## Web deployment
 
