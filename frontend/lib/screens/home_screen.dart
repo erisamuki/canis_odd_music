@@ -335,10 +335,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [
-                        Colors.black,
-                        Colors.transparent,
                         Colors.transparent,
                         Colors.black,
+                        Colors.black,
+                        Colors.transparent,
                       ],
                       stops: [0, 0.12, 0.88, 1],
                     ).createShader(rect),
