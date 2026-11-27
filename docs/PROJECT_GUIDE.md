@@ -33,15 +33,16 @@ stored for that track.
    not enter an email.
 5. Flutter opens the returned HTTPS payment URL. The buyer approves the prompt
    through the provider flow.
-6. Flutterwave sends a webhook to the backend. The backend checks the webhook
-   secret and verifies the transaction directly with Flutterwave before
-   completing the payment.
+6. Flutter checks the payment status. The backend verifies the Flutterwave
+   transaction directly before completing the payment; the authenticated
+   webhook provides an additional confirmation path.
 7. After verified success, the backend creates a download key that expires
    after 24 hours. Flutter checks the payment status and opens the returned
    download URL.
 
 The client cannot mark a payment complete. A payment remains pending until the
-backend receives and verifies a successful provider notification.
+backend verifies a successful provider transaction. Status checks can perform
+this verification even if the webhook is delayed or unavailable.
 
 ### Booking and support
 
@@ -116,8 +117,8 @@ The Prisma schema is in `backend/prisma/schema.prisma`.
 - **Video**: title, media metadata, video URL, and publication state.
 - **Booking**: customer contact details, event date/type/location, message,
   status, and optional user relation.
-- **Payment**: amount, method, status, unique optional reference, phone/email,
-  and optional music relation.
+- **Payment**: amount, method, status, unique optional reference, optional
+  Flutterwave transaction ID, phone/email, and optional music relation.
 - **Download**: music and payment relations, unique download key, expiration,
   and download timestamp.
 - **Donation**: amount and optional supporter details/message and payment
@@ -274,7 +275,15 @@ https://<your-api-host>/api/payments/flutterwave/webhook
 
 Use the matching webhook secret hash in `FLW_WEBHOOK_SECRET_HASH`. The backend
 verifies each transaction with Flutterwave and checks its ID, reference,
-currency, status, and amount before creating a download entitlement.
+currency, status, and amount before creating a download entitlement. The
+payment status endpoint also verifies the transaction ID returned when the
+charge is created, so the download can proceed when a webhook is delayed.
+Apply backend database migrations before deploying this version:
+
+```powershell
+cd backend
+npm run prisma:migrate:deploy
+```
 
 ## Admin and media
 

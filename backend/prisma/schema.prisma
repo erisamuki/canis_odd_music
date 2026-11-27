@@ -93,6 +93,7 @@ model Payment {
   method      PaymentMethod
   status      PaymentStatus @default(PENDING)
   reference   String?       @unique
+  flutterwaveTransactionId Int?
   phone       String?
   email       String?
   musicId     Int?

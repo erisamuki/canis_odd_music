@@ -58,7 +58,7 @@ export async function createUgandaMobileMoneyCharge(input: {
   email: string;
   phoneNumber: string;
   network: "MTN" | "AIRTEL";
-}): Promise<string> {
+}): Promise<{ redirectUrl: string; transactionId: number | null }> {
   const body = await flutterwaveRequest(
     "/charges?type=mobile_money_uganda",
     {
@@ -86,7 +86,14 @@ export async function createUgandaMobileMoneyCharge(input: {
     throw new Error("Flutterwave returned an invalid payment redirect");
   }
 
-  return redirectUrl.toString();
+  const data = body.data;
+  const parsedTransactionId = isRecord(data) ? Number(data.id) : Number.NaN;
+  const transactionId = Number.isSafeInteger(parsedTransactionId) &&
+      parsedTransactionId > 0
+    ? parsedTransactionId
+    : null;
+
+  return { redirectUrl: redirectUrl.toString(), transactionId };
 }
 
 export async function verifyFlutterwaveTransaction(

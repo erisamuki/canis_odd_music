@@ -107,9 +107,9 @@ export async function createMusicPayment(
       },
     });
 
-    let redirectUrl: string;
+    let charge: Awaited<ReturnType<typeof createUgandaMobileMoneyCharge>>;
     try {
-      redirectUrl = await createUgandaMobileMoneyCharge({
+      charge = await createUgandaMobileMoneyCharge({
         txRef: reference,
         amount,
         email: providerEmail,
@@ -141,12 +141,19 @@ export async function createMusicPayment(
       });
     }
 
+    if (charge.transactionId !== null) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { flutterwaveTransactionId: charge.transactionId },
+      });
+    }
+
     return res.status(201).json({
       success: true,
       reference: payment.reference,
       amount: payment.amount,
       status: payment.status,
-      redirectUrl,
+      redirectUrl: charge.redirectUrl,
       message: "Approve the payment prompt on your phone to continue.",
     });
   } catch (error) {
@@ -177,7 +184,7 @@ export async function getMusicPaymentStatus(
       });
     }
 
-    const payment = await prisma.payment.findUnique({
+    let payment = await prisma.payment.findUnique({
       where: { reference },
       include: { downloads: { select: { downloadKey: true } } },
     });
@@ -187,6 +194,26 @@ export async function getMusicPaymentStatus(
         success: false,
         message: "Music payment not found",
       });
+    }
+
+    if (
+      payment.status === "PENDING" &&
+      payment.flutterwaveTransactionId !== null
+    ) {
+      await verifyAndCompletePayment(
+        payment,
+        payment.flutterwaveTransactionId,
+      );
+      payment = await prisma.payment.findUnique({
+        where: { reference },
+        include: { downloads: { select: { downloadKey: true } } },
+      });
+      if (!payment) {
+        return res.status(404).json({
+          success: false,
+          message: "Music payment not found",
+        });
+      }
     }
 
     return res.json({
@@ -302,47 +329,7 @@ export async function handleFlutterwaveWebhook(
       return res.sendStatus(200);
     }
 
-    const transaction = await verifyFlutterwaveTransaction(transactionId);
-    if (
-      transaction.id !== transactionId ||
-      transaction.txRef !== reference ||
-      transaction.currency !== "UGX" ||
-      transaction.amount < payment.amount
-    ) {
-      console.error("Flutterwave transaction did not match payment:", reference);
-      return res.sendStatus(200);
-    }
-
-    if (transaction.status !== "successful") {
-      if (transaction.status === "failed") {
-        await prisma.payment.updateMany({
-          where: { id: payment.id, status: "PENDING" },
-          data: { status: "FAILED" },
-        });
-      }
-      return res.sendStatus(200);
-    }
-
-    const musicId = payment.musicId;
-    await prisma.$transaction(async (transactionClient) => {
-      const updated = await transactionClient.payment.updateMany({
-        where: { id: payment.id, status: "PENDING" },
-        data: { status: "COMPLETED" },
-      });
-
-      if (updated.count === 0) {
-        return;
-      }
-
-      await transactionClient.download.create({
-        data: {
-          musicId,
-          paymentId: payment.id,
-          downloadKey: randomBytes(32).toString("hex"),
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        },
-      });
-    });
+    await verifyAndCompletePayment(payment, transactionId);
 
     return res.sendStatus(200);
   } catch (error) {
@@ -350,4 +337,61 @@ export async function handleFlutterwaveWebhook(
 
     return res.status(500).send("Failed to process payment notification");
   }
+}
+
+async function verifyAndCompletePayment(
+  payment: {
+    id: number;
+    amount: number;
+    reference: string | null;
+    musicId: number | null;
+  },
+  transactionId: number,
+): Promise<void> {
+  const transaction = await verifyFlutterwaveTransaction(transactionId);
+  if (
+    transaction.id !== transactionId ||
+    transaction.txRef !== payment.reference ||
+    transaction.currency !== "UGX" ||
+    transaction.amount < payment.amount
+  ) {
+    console.error(
+      "Flutterwave transaction did not match payment:",
+      payment.reference,
+    );
+    return;
+  }
+
+  if (transaction.status === "failed") {
+    await prisma.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: { status: "FAILED" },
+    });
+    return;
+  }
+
+  if (transaction.status !== "successful" || payment.musicId === null) {
+    return;
+  }
+
+  const musicId = payment.musicId;
+  await prisma.$transaction(async (transactionClient) => {
+    const updated = await transactionClient.payment.updateMany({
+      where: { id: payment.id, status: "PENDING" },
+      data: { status: "COMPLETED" },
+    });
+
+    if (updated.count === 0) {
+      return;
+    }
+
+    await transactionClient.download.create({
+      data: {
+        musicId,
+        paymentId: payment.id,
+        downloadKey: randomBytes(32).toString("hex"),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      },
+    });
+  });
 }
