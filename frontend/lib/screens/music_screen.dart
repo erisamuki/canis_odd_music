@@ -6,12 +6,20 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/music.dart';
 import '../services/api_service.dart';
+import '../widgets/public_bottom_navigation_bar.dart';
 import '../widgets/site_background.dart';
 import 'booking_screen.dart';
 import 'donation_screen.dart';
 
 class MusicScreen extends StatefulWidget {
-  const MusicScreen({super.key});
+  const MusicScreen({
+    super.key,
+    this.initialMusicFuture,
+    this.initialPurchaseMusicId,
+  });
+
+  final Future<List<Music>>? initialMusicFuture;
+  final int? initialPurchaseMusicId;
 
   @override
   State<MusicScreen> createState() => _MusicScreenState();
@@ -26,12 +34,13 @@ class _MusicScreenState extends State<MusicScreen> {
   String? currentTrackTitle;
   bool loadingTrack = false;
   int? purchasingTrackId;
+  bool _initialPurchaseScheduled = false;
 
   @override
   void initState() {
     super.initState();
 
-    musicFuture = ApiService.getMusic();
+    musicFuture = widget.initialMusicFuture ?? ApiService.getMusic();
 
     // When a song finishes, reset the selected track.
     _audioPlayer.playerStateStream.listen((state) {
@@ -149,28 +158,8 @@ class _MusicScreenState extends State<MusicScreen> {
         phone: details.phone,
       );
       final reference = payment['reference'];
-      final redirectUrl = payment['redirectUrl'];
-      if (reference is! String || redirectUrl is! String) {
+      if (reference is! String) {
         throw const FormatException('Invalid payment response');
-      }
-
-      final paymentUri = Uri.tryParse(redirectUrl);
-      if (paymentUri == null || paymentUri.scheme != 'https') {
-        throw const FormatException('Invalid Flutterwave payment link');
-      }
-
-      final openedPayment = await launchUrl(
-        paymentUri,
-        mode: LaunchMode.externalApplication,
-      );
-      if (!openedPayment && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Payment page could not open. Check your phone for a payment prompt.',
-            ),
-          ),
-        );
       }
 
       if (!mounted) return;
@@ -212,6 +201,30 @@ class _MusicScreenState extends State<MusicScreen> {
           purchasingTrackId = null;
         });
       }
+    }
+  }
+
+  void _navigateToSection(PublicSection section) {
+    switch (section) {
+      case PublicSection.home:
+        Navigator.popUntil(context, (route) => route.isFirst);
+        return;
+      case PublicSection.music:
+        return;
+      case PublicSection.booking:
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const BookingScreen()),
+          (route) => route.isFirst,
+        );
+        return;
+      case PublicSection.support:
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const DonationScreen()),
+          (route) => route.isFirst,
+        );
+        return;
     }
   }
 
@@ -298,8 +311,7 @@ class _MusicScreenState extends State<MusicScreen> {
 
   String _formatMiniDuration(Duration duration) {
     final minutes = duration.inMinutes.remainder(60).toString();
-    final seconds =
-        duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '$minutes:$seconds';
   }
 
@@ -316,7 +328,8 @@ class _MusicScreenState extends State<MusicScreen> {
         actions: [
           if (isWide) ...[
             TextButton(
-              onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+              onPressed: () =>
+                  Navigator.popUntil(context, (route) => route.isFirst),
               child: const Text('Home'),
             ),
             TextButton(
@@ -351,9 +364,19 @@ class _MusicScreenState extends State<MusicScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      bottomNavigationBar: currentTrackId == null
+      bottomNavigationBar: currentTrackId == null && isWide
           ? null
-          : _buildMiniPlayer(),
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (currentTrackId != null) _buildMiniPlayer(),
+                if (!isWide)
+                  PublicBottomNavigationBar(
+                    currentSection: PublicSection.music,
+                    onDestinationSelected: _navigateToSection,
+                  ),
+              ],
+            ),
       body: SiteBackground(
         child: FutureBuilder<List<Music>>(
           future: musicFuture,
@@ -394,6 +417,24 @@ class _MusicScreenState extends State<MusicScreen> {
               );
             }
 
+            final initialPurchaseMusicId = widget.initialPurchaseMusicId;
+            if (initialPurchaseMusicId != null && !_initialPurchaseScheduled) {
+              _initialPurchaseScheduled = true;
+              Music? trackToPurchase;
+              for (final track in music) {
+                if (track.id == initialPurchaseMusicId) {
+                  trackToPurchase = track;
+                  break;
+                }
+              }
+              if (trackToPurchase != null) {
+                final selectedTrack = trackToPurchase;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) unawaited(purchaseMusic(selectedTrack));
+                });
+              }
+            }
+
             // Listen to AudioPlayer state changes so the UI
             // always knows whether the current song is playing.
             return StreamBuilder<PlayerState>(
@@ -425,7 +466,8 @@ class _MusicScreenState extends State<MusicScreen> {
                             child: const Text(
                               'Free preview: stream any track below. '
                               'Downloads cost 700 UGX and use MTN or Airtel Mobile Money.',
-                              style: TextStyle(color: Colors.white, height: 1.5),
+                              style:
+                                  TextStyle(color: Colors.white, height: 1.5),
                             ),
                           ),
                         ),
@@ -483,10 +525,12 @@ class _MusicCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = MediaQuery.sizeOf(context).width < 400;
+
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(isCompact ? 12 : 16),
         child: Column(
           children: [
             Row(
@@ -494,16 +538,16 @@ class _MusicCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    width: 72,
-                    height: 72,
+                    width: isCompact ? 64 : 72,
+                    height: isCompact ? 64 : 72,
                     child: music.coverImage == null || music.coverImage!.isEmpty
                         ? const ColoredBox(
                             color: Color(0xFF32230D),
-                              child: Image(
-                                image: AssetImage(
-                                  'assets/images/_MG_4462.jpg',
-                                ),
-                                fit: BoxFit.cover,
+                            child: Image(
+                              image: AssetImage(
+                                'assets/images/_MG_4462_mobile.jpg',
+                              ),
+                              fit: BoxFit.cover,
                             ),
                           )
                         : Image.network(
@@ -514,7 +558,7 @@ class _MusicCard extends StatelessWidget {
                               color: Color(0xFF32230D),
                               child: Image(
                                 image: AssetImage(
-                                  'assets/images/_MG_4462.jpg',
+                                  'assets/images/_MG_4462_mobile.jpg',
                                 ),
                                 fit: BoxFit.cover,
                               ),
@@ -522,15 +566,17 @@ class _MusicCard extends StatelessWidget {
                           ),
                   ),
                 ),
-                const SizedBox(width: 16),
+                SizedBox(width: isCompact ? 12 : 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         music.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 20,
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -579,7 +625,7 @@ class _MusicCard extends StatelessWidget {
                 label: Text(
                   isPurchasing
                       ? 'STARTING PAYMENT...'
-                      : 'BUY DOWNLOAD - ${music.price} UGX',
+                      : '${isCompact ? 'DOWNLOAD' : 'BUY DOWNLOAD'} - ${music.price} UGX',
                 ),
               ),
             ),

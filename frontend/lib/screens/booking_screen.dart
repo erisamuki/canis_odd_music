@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/api_service.dart';
+import '../widgets/public_bottom_navigation_bar.dart';
 import '../widgets/site_background.dart';
 import 'donation_screen.dart';
 import 'music_screen.dart';
@@ -35,6 +36,30 @@ class _BookingScreenState extends State<BookingScreen> {
     'Private Event',
     'Other',
   ];
+
+  void _navigateToSection(PublicSection section) {
+    switch (section) {
+      case PublicSection.home:
+        Navigator.popUntil(context, (route) => route.isFirst);
+        return;
+      case PublicSection.music:
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const MusicScreen()),
+          (route) => route.isFirst,
+        );
+        return;
+      case PublicSection.booking:
+        return;
+      case PublicSection.support:
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const DonationScreen()),
+          (route) => route.isFirst,
+        );
+        return;
+    }
+  }
 
   @override
   void dispose() {
@@ -252,7 +277,8 @@ class _BookingScreenState extends State<BookingScreen> {
         actions: [
           if (isWide) ...[
             TextButton(
-              onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+              onPressed: () =>
+                  Navigator.popUntil(context, (route) => route.isFirst),
               child: const Text('Home'),
             ),
             TextButton(
@@ -283,11 +309,17 @@ class _BookingScreenState extends State<BookingScreen> {
           const SizedBox(width: 8),
         ],
       ),
+      bottomNavigationBar: isWide
+          ? null
+          : PublicBottomNavigationBar(
+              currentSection: PublicSection.booking,
+              onDestinationSelected: _navigateToSection,
+            ),
       body: SiteBackground(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 24,
-            vertical: 40,
+          padding: EdgeInsets.symmetric(
+            horizontal: isWide ? 24 : 16,
+            vertical: isWide ? 40 : 24,
           ),
           child: Center(
             child: ConstrainedBox(
@@ -295,7 +327,7 @@ class _BookingScreenState extends State<BookingScreen> {
                 maxWidth: 850,
               ),
               child: Container(
-                padding: const EdgeInsets.all(28),
+                padding: EdgeInsets.all(isWide ? 28 : 20),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.88),
                   borderRadius: BorderRadius.circular(16),

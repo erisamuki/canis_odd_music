@@ -25,9 +25,11 @@ class ApiService {
   }
 
   static Future<List<Music>> getMusic() async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/api/music'),
-    );
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/api/music'),
+        )
+        .timeout(const Duration(seconds: 12));
 
     if (response.statusCode != 200) {
       throw Exception(

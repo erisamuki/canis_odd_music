@@ -10,6 +10,7 @@ import '../services/api_service.dart';
 import 'booking_screen.dart';
 import 'donation_screen.dart';
 import 'music_screen.dart';
+import '../widgets/public_bottom_navigation_bar.dart';
 import '../widgets/site_background.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -39,7 +40,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _musicFuture = ApiService.getMusic();
     _heroTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (_heroPaused) return;
+      if (_heroPaused || !_heroPageController.hasClients) return;
       final nextPage = (_currentHeroImage + 1) % _heroImages.length;
       _heroPageController.animateToPage(
         nextPage,
@@ -62,13 +63,23 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _openMusic(BuildContext context) {
+  void _openMusic(
+    BuildContext context, {
+    int? initialPurchaseMusicId,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const MusicScreen(),
+        builder: (_) => MusicScreen(
+          initialMusicFuture: _musicFuture,
+          initialPurchaseMusicId: initialPurchaseMusicId,
+        ),
       ),
     );
+  }
+
+  void _buyRelease(BuildContext context, Music music) {
+    _openMusic(context, initialPurchaseMusicId: music.id);
   }
 
   void _openBooking(BuildContext context) {
@@ -117,28 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => _openSupport(context),
               child: const Text('Support'),
             ),
-          ] else
-            PopupMenuButton<String>(
-              tooltip: 'Open menu',
-              onSelected: (value) {
-                switch (value) {
-                  case 'music':
-                    _openMusic(context);
-                    break;
-                  case 'booking':
-                    _openBooking(context);
-                    break;
-                  case 'support':
-                    _openSupport(context);
-                    break;
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: 'music', child: Text('Music')),
-                PopupMenuItem(value: 'booking', child: Text('Booking')),
-                PopupMenuItem(value: 'support', child: Text('Support')),
-              ],
-            ),
+          ],
           IconButton(
             tooltip: 'Admin dashboard',
             onPressed: () => Navigator.pushNamed(context, '/admin'),
@@ -147,6 +137,26 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(width: 12),
         ],
       ),
+      bottomNavigationBar: isWide
+          ? null
+          : PublicBottomNavigationBar(
+              currentSection: PublicSection.home,
+              onDestinationSelected: (section) {
+                switch (section) {
+                  case PublicSection.home:
+                    break;
+                  case PublicSection.music:
+                    _openMusic(context);
+                    return;
+                  case PublicSection.booking:
+                    _openBooking(context);
+                    return;
+                  case PublicSection.support:
+                    _openSupport(context);
+                    return;
+                }
+              },
+            ),
       body: SiteBackground(
         child: SingleChildScrollView(
           child: Column(
@@ -169,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return SizedBox(
       width: double.infinity,
-      height: isSideBySide ? 560 : 720,
+      height: isSideBySide ? 560 : 430,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -190,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: EdgeInsets.symmetric(
               horizontal: isSideBySide ? 32 : 24,
-              vertical: isSideBySide ? 48 : 32,
+              vertical: isSideBySide ? 48 : 20,
             ),
             child: Center(
               child: ConstrainedBox(
@@ -212,12 +222,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            height: 250,
-                            child: _buildHeroSlideshow(),
-                          ),
-                          const SizedBox(height: 24),
-                          Expanded(child: _buildHeroCopy(context, isWide)),
+                          Expanded(child: _buildMobileHeroCopy(context)),
                         ],
                       ),
               ),
@@ -294,6 +299,89 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ],
+    );
+  }
+
+  Widget _buildMobileHeroCopy(BuildContext context) {
+    return FutureBuilder<List<Music>>(
+      future: _musicFuture,
+      builder: (context, snapshot) {
+        final releases = snapshot.data;
+        final featuredRelease =
+            releases == null || releases.isEmpty ? null : releases.first;
+
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'INDEPENDENT SOUND  /  FROM TESO, UGANDA',
+              style: TextStyle(
+                color: Color(0xFFD9A441),
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.4,
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Sound from Teso.\nMade to be heard.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                height: 1.04,
+                letterSpacing: -1.2,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Free previews. Downloads from '
+              '${AppConstants.downloadPriceUgx} UGX.',
+              style: const TextStyle(
+                fontSize: 16,
+                color: Colors.white70,
+                height: 1.5,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (featuredRelease == null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () => _openMusic(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFD9A441),
+                    foregroundColor: Colors.black,
+                    minimumSize: const Size(0, 54),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  icon: const Icon(Icons.shopping_bag_outlined),
+                  label: const Text('BROWSE & BUY MUSIC'),
+                ),
+              ),
+            ] else ...[
+              _MobileFeaturedRelease(
+                music: featuredRelease,
+                onBuy: () => _buyRelease(context, featuredRelease),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => _openMusic(context),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('LISTEN TO A PREVIEW'),
+                ),
+              ),
+            ],
+            const SizedBox(height: 4),
+            const Text(
+              'Pay with MTN or Airtel Mobile Money.',
+              style: TextStyle(color: Colors.white60, fontSize: 13),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -515,6 +603,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                 music: releases[index],
                                 index: index,
                                 onOpen: () => _openMusic(context),
+                                onBuy: () =>
+                                    _buyRelease(context, releases[index]),
                               ),
                             ),
                         ],
@@ -876,17 +966,19 @@ class _ReleaseCard extends StatelessWidget {
     required this.music,
     required this.index,
     required this.onOpen,
+    required this.onBuy,
   });
 
   final Music music;
   final int index;
   final VoidCallback onOpen;
+  final VoidCallback onBuy;
 
   Widget _fallbackCover() {
     return Container(
       decoration: const BoxDecoration(color: Color(0xFF111111)),
       child: const Image(
-        image: AssetImage('assets/images/_MG_4462.jpg'),
+        image: AssetImage('assets/images/_MG_4462_mobile.jpg'),
         fit: BoxFit.cover,
       ),
     );
@@ -953,6 +1045,124 @@ class _ReleaseCard extends StatelessWidget {
                       onPressed: onOpen,
                       icon: const Icon(Icons.play_arrow_rounded, size: 20),
                       label: const Text('LISTEN'),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onBuy,
+                    icon: const Icon(Icons.shopping_bag_outlined, size: 18),
+                    label: const Text('BUY & DOWNLOAD'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileFeaturedRelease extends StatelessWidget {
+  const _MobileFeaturedRelease({
+    required this.music,
+    required this.onBuy,
+  });
+
+  final Music music;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final coverImage = music.coverImage;
+    final cover = coverImage == null || coverImage.isEmpty
+        ? Image.asset(
+            'assets/images/_MG_4462_mobile.jpg',
+            fit: BoxFit.cover,
+          )
+        : Image.network(
+            ApiService.getFileUrl(coverImage),
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Image.asset(
+              'assets/images/_MG_4462_mobile.jpg',
+              fit: BoxFit.cover,
+            ),
+          );
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xE6151515),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(width: 72, height: 72, child: cover),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'FEATURED RELEASE',
+                  style: TextStyle(
+                    color: Color(0xFFD9A441),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  music.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  music.artist?.isNotEmpty == true
+                      ? music.artist!
+                      : 'Canis Odd',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white60,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${music.price} UGX',
+                        style: const TextStyle(
+                          color: Color(0xFFD9A441),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    FilledButton(
+                      onPressed: onBuy,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFFD9A441),
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size(72, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        textStyle: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      child: const Text('BUY'),
                     ),
                   ],
                 ),

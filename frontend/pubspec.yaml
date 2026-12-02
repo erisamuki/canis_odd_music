@@ -22,6 +22,13 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/images/
+    - assets/images/1789678898712.jpg
+    - assets/images/1789679397834.jpg
+    - assets/images/1789680735024.jpg
+    - assets/images/file_00000000735c821191e7d6fce0c34da8.png
+    - assets/images/IMG-20241017-WA0099.jpg
+    - assets/images/IMG-20241017-WA0109.jpg
+    - assets/images/SAVE_20260929_232704.jpg
+    - assets/images/_MG_4462_mobile.jpg
     - assets/audio/
     - assets/videos/
